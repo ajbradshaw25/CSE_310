@@ -24,7 +24,7 @@ This software builds a user profile and then creates study groups based on depar
 
 ## Architecture
 
-To develop this software, we will be using the python programming language to run the server and connect to supabase. We will use HTML and a web app for our frameworks. Then, for our data storage, we will be using supabase. Finally, the development tool that we will use is Visual Studio Code (aka VS Code).
+To develop this software, we will be using the python programming language to host the server and connect to supabase. We will use HTML and a web app for our frameworks. Then, for our data storage, we will be using supabase. Finally, the development tool that we will use is Visual Studio Code (aka VS Code).
 
 ## Software Features
 
