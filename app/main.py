@@ -1,661 +1,750 @@
-import os
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 
+from app.database import test_connection
+from app.database import create_account
+from app.database import save_preference
+from app.database import find_matches
+from app.supabase_client import supabase
+from app.supabase_client import authenticated_client
 from app.services.matcher import Student, find_groups, group_to_response
+
 
 app = FastAPI(title="Study Group Matcher API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://127.0.0.1:5500",
-        "http://localhost:5500",
-        "http://127.0.0.1:8000",
-        "http://localhost:8000",
-    ],
-    allow_methods=["GET", "POST"],
+    allow_origins=["http://127.0.0.1:5500", "http://localhost:5500"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
-PROJECT_FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def get_access_token(authorization: str | None):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail="Missing authentication token"
+        )
 
-me = {
-    "name": "Honami Gonda",
-    "major": "CSE",
-    "year": 2,
-    "courses": ["CSE 310", "CSE 340", "ITM 111", "CSE 212"],
-    "times": ["Mon 3 PM", "Tue 5 PM", "Wed 1 PM", "Wed 3 PM", "Fri 3 PM", "Sat 10 AM"],
-}
+    return authorization.removeprefix("Bearer ").strip()
 
-groups = [
-    {
-        "id": 1,
-        "name": "CSE 310 Study Group",
-        "course": "CSE 310",
-        "subject": "Applied Programming",
-        "major": "CSE",
-        "description": "Work through the weekly modules and review each other's code.",
-        "times": ["Wed 1 PM", "Fri 3 PM"],
-        "location": "Library 2F",
-        "members": ["Mark Whitman", "Ashley Bradshaw", "Emily Titus"],
-        "max_members": 5,
-        "theme": "purple",
-    },
-    {
-        "id": 2,
-        "name": "CSE 212 Study Group",
-        "course": "CSE 212",
-        "subject": "Data Structures",
-        "major": "CSE",
-        "description": "Practice stacks, queues, and trees before the exam.",
-        "times": ["Tue 5 PM"],
-        "location": "Science Building 120",
-        "members": ["Sam Ortiz", "Kai Tanaka"],
-        "max_members": 4,
-        "theme": "orange",
-    },
-    {
-        "id": 3,
-        "name": "WDD 231 Study Group",
-        "course": "WDD 231",
-        "subject": "Web Frontend Development",
-        "major": "CSE",
-        "description": "Share HTML and CSS projects and give feedback.",
-        "times": ["Thu 7 PM"],
-        "location": "Online",
-        "members": ["Hana Nakamura", "Yui Mori", "Sora Kato", "Ethan Smith"],
-        "max_members": 6,
-        "theme": "green",
-    },
-    {
-        "id": 4,
-        "name": "MATH 221 Study Group",
-        "course": "MATH 221",
-        "subject": "Statistics",
-        "major": "MATH",
-        "description": "Go over homework problems and quiz each other.",
-        "times": ["Mon 3 PM"],
-        "location": "Ricks 140",
-        "members": ["Lily Park", "Noah Brown"],
-        "max_members": 4,
-        "theme": "orange",
-    },
-    {
-        "id": 5,
-        "name": "CSE 340 Study Group",
-        "course": "CSE 340",
-        "subject": "Web Backend Development",
-        "major": "CSE",
-        "description": "Build the class project together and help with bugs.",
-        "times": ["Mon 3 PM", "Wed 3 PM"],
-        "location": "Library 2F",
-        "members": ["Mark Whitman", "Rachel Nguyen", "Alex Owens", "Honami Gonda"],
-        "max_members": 5,
-        "theme": "purple",
-    },
-    {
-        "id": 6,
-        "name": "ITM 111 Study Group",
-        "course": "ITM 111",
-        "subject": "Introduction to Databases",
-        "major": "CSE",
-        "description": "Practice SQL queries and review for the tests.",
-        "times": ["Tue 5 PM"],
-        "location": "Online",
-        "members": ["Sam Ortiz", "Kai Tanaka", "Honami Gonda"],
-        "max_members": 5,
-        "theme": "orange",
-    },
-    {
-        "id": 7,
-        "name": "CSE 310 Team Review",
-        "course": "CSE 310",
-        "subject": "Applied Programming",
-        "major": "CSE",
-        "description": "Our team meets to review the sprint and plan the next one.",
-        "times": ["Sat 10 AM"],
-        "location": "Library 1F",
-        "members": ["Yuki Tanaka", "Emily Titus", "Honami Gonda"],
-        "max_members": 4,
-        "theme": "green",
-    },
-]
+class SignupRequest(BaseModel):
+    email: str
+    password: str
 
-students = {
-    "Mark Whitman": {"major": "CSE", "year": 3, "courses": ["CSE 310", "CSE 340"], "times": ["Mon 3 PM", "Wed 1 PM", "Wed 3 PM", "Fri 3 PM"]},
-    "Ashley Bradshaw": {"major": "CSE", "year": 2, "courses": ["CSE 310", "WDD 231"], "times": ["Wed 1 PM", "Fri 3 PM", "Thu 7 PM"]},
-    "Emily Titus": {"major": "CSE", "year": 2, "courses": ["CSE 310"], "times": ["Wed 1 PM", "Fri 3 PM", "Sat 10 AM"]},
-    "Sam Ortiz": {"major": "CSE", "year": 1, "courses": ["CSE 212", "ITM 111"], "times": ["Tue 5 PM", "Thu 5 PM"]},
-    "Kai Tanaka": {"major": "CIT", "year": 2, "courses": ["CSE 212", "ITM 111"], "times": ["Tue 5 PM", "Mon 10 AM"]},
-    "Hana Nakamura": {"major": "CSE", "year": 1, "courses": ["WDD 231"], "times": ["Thu 7 PM", "Tue 2 PM"]},
-    "Yui Mori": {"major": "WDD", "year": 2, "courses": ["WDD 231"], "times": ["Thu 7 PM"]},
-    "Sora Kato": {"major": "WDD", "year": 3, "courses": ["WDD 231", "CSE 212"], "times": ["Thu 7 PM", "Sat 10 AM"]},
-    "Ethan Smith": {"major": "CSE", "year": 4, "courses": ["WDD 231"], "times": ["Thu 7 PM", "Mon 3 PM"]},
-    "Lily Park": {"major": "MATH", "year": 2, "courses": ["MATH 221"], "times": ["Mon 3 PM", "Wed 11 AM"]},
-    "Noah Brown": {"major": "MATH", "year": 3, "courses": ["MATH 221"], "times": ["Mon 3 PM"]},
-    "Rachel Nguyen": {"major": "CSE", "year": 3, "courses": ["CSE 340"], "times": ["Mon 3 PM", "Wed 3 PM"]},
-    "Alex Owens": {"major": "CIT", "year": 2, "courses": ["CSE 340"], "times": ["Mon 3 PM", "Wed 3 PM", "Fri 1 PM"]},
-    "Yuki Tanaka": {"major": "CSE", "year": 3, "courses": ["CSE 310"], "times": ["Sat 10 AM", "Tue 5 PM"]},
-}
+class LoginRequest(BaseModel):
+    email: str
+    password: str
 
-notifications = [
-    {
-        "text": "Welcome to Study Group Matcher! Find a group that fits your schedule.",
-        "icon": "fa-solid fa-hand",
-        "time": "Dec 1, 9:00 AM",
-        "read": False,
-    },
-    {
-        "text": "Mark Whitman joined CSE 340 Study Group.",
-        "icon": "fa-solid fa-user-plus",
-        "time": "Dec 5, 2:15 PM",
-        "read": False,
-    },
-]
+class ProfileRequest(BaseModel):
+    name: str
+    school: str
+    major: str
 
-day_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-
-def add_notification(text, icon):
-    now = datetime.now()
-    hour = now.hour % 12
-    if hour == 0:
-        hour = 12
-    am_pm = "AM"
-    if now.hour >= 12:
-        am_pm = "PM"
-    time_text = month_names[now.month - 1] + " " + str(now.day) + ", " + str(hour) + ":" + str(now.minute).zfill(2) + " " + am_pm
-
-    notifications.insert(0, {
-        "text": text,
-        "icon": icon,
-        "time": time_text,
-        "read": False,
-    })
-
-
-def get_profile_completion():
-    done = 0
-    if me["name"] != "":
-        done = done + 1
-    if me["major"] != "":
-        done = done + 1
-    if me["year"] > 0:
-        done = done + 1
-    if len(me["courses"]) > 0:
-        done = done + 1
-    if len(me["times"]) > 0:
-        done = done + 1
-    return done * 20
-
-
-def find_group(group_id):
-    for group in groups:
-        if group["id"] == group_id:
-            return group
-    return None
-
-
-def get_match_score(group):
-    score = 45
-
-    if group["major"] == me["major"]:
-        score = score + 15
-
-    if group["course"] in me["courses"]:
-        score = score + 15
-
-    shared_times = []
-    for time in group["times"]:
-        if time in me["times"]:
-            shared_times.append(time)
-    score = score + len(shared_times) * 5
-
-    me_as_student = Student(me["name"], me["major"], group["course"], frozenset(me["times"]))
-    group_as_student = Student(group["name"], group["major"], group["course"], frozenset(group["times"]))
-    matched = find_groups([me_as_student, group_as_student])
-    if len(matched) == 1:
-        score = score + 10
-
-    if score > 99:
-        score = 99
-
-    return score
-
-
-def get_student(name):
-    if name == me["name"]:
-        return {"major": me["major"], "year": me["year"], "courses": me["courses"], "times": me["times"]}
-    if name in students:
-        return students[name]
-    return {"major": "", "year": 0, "courses": [], "times": []}
-
-
-def get_member_details(member_names):
-    details = []
-    for name in member_names:
-        student = get_student(name)
-        shares_time = False
-        for time in student["times"]:
-            if time in me["times"]:
-                shares_time = True
-        is_me = name == me["name"]
-        if is_me:
-            shares_time = False
-        details.append({
-            "name": name,
-            "major": student["major"],
-            "year": student["year"],
-            "shares_time": shares_time,
-            "is_me": is_me,
-        })
-    return details
-
-
-def make_group_data(group):
-    shared_times = []
-    for time in group["times"]:
-        if time in me["times"]:
-            shared_times.append(time)
-
-    return {
-        "id": group["id"],
-        "name": group["name"],
-        "course": group["course"],
-        "subject": group["subject"],
-        "major": group["major"],
-        "description": group["description"],
-        "times": group["times"],
-        "location": group["location"],
-        "members": group["members"],
-        "member_details": get_member_details(group["members"]),
-        "max_members": group["max_members"],
-        "spots_left": group["max_members"] - len(group["members"]),
-        "theme": group["theme"],
-        "match": get_match_score(group),
-        "shared_times": shared_times,
-        "same_major": group["major"] == me["major"],
-        "in_my_classes": group["course"] in me["courses"],
-    }
-
-
-def get_sessions(start_day, number_of_days):
-    sessions = []
-    for i in range(number_of_days):
-        day = start_day + timedelta(days=i)
-        day_name = day_names[day.weekday()]
-        for group in groups:
-            if me["name"] not in group["members"]:
-                continue
-            for time in group["times"]:
-                if time.startswith(day_name + " "):
-                    sessions.append({
-                        "group_id": group["id"],
-                        "name": group["name"],
-                        "course": group["course"],
-                        "subject": group["subject"],
-                        "location": group["location"],
-                        "members": group["members"],
-                        "member_details": get_member_details(group["members"]),
-                        "theme": group["theme"],
-                        "time": time.replace(day_name + " ", ""),
-                        "day_name": day_name.upper(),
-                        "day_number": day.day,
-                        "date": day.isoformat(),
-                    })
-    return sessions
-
+class PreferenceRequest(BaseModel):
+    class_name: str
+    section: str | None = None
+    study_type: str | None = None
+    availability: str
 
 @app.get("/")
-def home_page():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "index.html"))
-
-
-@app.get("/index.html")
-def index_page():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "index.html"))
-
-
-@app.get("/schedule.html")
-def schedule_page():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "schedule.html"))
-
-
-@app.get("/my-groups.html")
-def my_groups_page():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "my-groups.html"))
-
-
-@app.get("/messages.html")
-def messages_page():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "messages.html"))
-
-
-@app.get("/create-group.html")
-def create_group_page():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "create-group.html"))
-
-
-@app.get("/edit-profile.html")
-def edit_profile_page():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "edit-profile.html"))
-
-
-@app.get("/js/edit-profile.js")
-def edit_profile_js():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "js", "edit-profile.js"))
-
-
-@app.get("/style.css")
-def style_file():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "style.css"))
-
-
-@app.get("/js/find-group.js")
-def find_group_js():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "js", "find-group.js"))
-
-
-@app.get("/js/schedule.js")
-def schedule_js():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "js", "schedule.js"))
-
-
-@app.get("/js/my-groups.js")
-def my_groups_js():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "js", "my-groups.js"))
-
-
-@app.get("/js/create-group.js")
-def create_group_js():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "js", "create-group.js"))
-
-
-@app.get("/js/profile.js")
-def profile_js():
-    return FileResponse(os.path.join(PROJECT_FOLDER, "js", "profile.js"))
-
-
-@app.get("/api")
 def read_root():
     return {"message": "Study Group Matcher API is running"}
 
 
-@app.get("/api/me")
-def get_me():
-    data = {
-        "name": me["name"],
-        "major": me["major"],
-        "year": me["year"],
-        "courses": me["courses"],
-        "times": me["times"],
-        "completion": get_profile_completion(),
-    }
-    return data
-
-
-@app.post("/api/me")
-def update_me(data: dict):
-    new_name = str(data.get("name", "")).strip()
-    if new_name == "":
-        return {"ok": False, "message": "Please type your name"}
-
-    year = 0
+@app.get("/api/health/supabase")
+def supabase_health_check():
     try:
-        year = int(data.get("year", 0))
-    except ValueError:
-        year = 0
+        result = test_connection()
 
-    courses = []
-    for course in data.get("courses", []):
-        course = str(course).strip().upper()
-        if course != "" and course not in courses:
-            courses.append(course)
-
-    times = []
-    for time in data.get("times", []):
-        time = str(time).strip()
-        if time != "" and time not in times:
-            times.append(time)
-
-    old_name = me["name"]
-    if new_name != old_name:
-        for group in groups:
-            for i in range(len(group["members"])):
-                if group["members"][i] == old_name:
-                    group["members"][i] = new_name
-
-    me["name"] = new_name
-    me["major"] = str(data.get("major", "")).strip().upper()
-    me["year"] = year
-    me["courses"] = courses
-    me["times"] = times
-
-    add_notification("Your profile was updated.", "fa-solid fa-user-pen")
-    return {"ok": True, "message": "Your profile was saved"}
+        return{
+            "connected": True,
+            "rows_found": len(result.data or [])
+        }
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=str(error)
+        )
 
 
-@app.get("/api/students/{name}")
-def get_student_profile(name: str):
-    student = get_student(name)
-
-    shared_times = []
-    for time in student["times"]:
-        if time in me["times"]:
-            shared_times.append(time)
-
-    shared_courses = []
-    for course in student["courses"]:
-        if course in me["courses"]:
-            shared_courses.append(course)
-
-    their_groups = []
-    for group in groups:
-        if name in group["members"]:
-            their_groups.append(group["name"])
-
-    return {
-        "name": name,
-        "major": student["major"],
-        "year": student["year"],
-        "courses": student["courses"],
-        "times": student["times"],
-        "shared_times": shared_times,
-        "shared_courses": shared_courses,
-        "groups": their_groups,
-        "is_me": name == me["name"],
-    }
+@app.post("/api/auth/signup")
+def signup(request: SignupRequest):
+    try:
+        result = supabase.auth.sign_up(
+            {
+                "email": request.email,
+                "password": request.password,
+            }
+        )
+        return{
+            "message": "Account created",
+            "user_id": result.user.id if result.user else None,
+            "session_created": result.session is not None,
+        }
+    except Exception as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
 
 
-@app.get("/api/notifications")
-def get_notifications():
-    unread = 0
-    for item in notifications:
-        if item["read"] == False:
-            unread = unread + 1
+@app.post("/api/auth/login")
+def login(request: LoginRequest):
+    try:
+        result = supabase.auth.sign_in_with_password({
+            "email": request.email,
+            "password": request.password,
+        })
 
-    coming_up = []
-    today = date.today()
-    for session in get_sessions(today, 2):
-        when = "Today"
-        if session["date"] != today.isoformat():
-            when = "Tomorrow"
-        coming_up.append(when + " " + session["time"] + ": " + session["name"] + " · " + session["location"])
+        return {
+            "message": "Login successful",
+            "access_token": result.session.access_token,
+            "refresh_token": result.session.refresh_token,
+            "user_id": result.user.id,
+        }
 
-    return {"items": notifications[:10], "unread": unread, "coming_up": coming_up}
-
-
-@app.post("/api/notifications/read")
-def read_notifications():
-    for item in notifications:
-        item["read"] = True
-    return {"ok": True}
+    except Exception as error:
+        raise HTTPException(
+            status_code=401,
+            detail=str(error)
+        )
 
 
+@app.get("/api/profile/me")
+def get_my_profile(
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        result = (
+            user_client
+            .table("profiles")
+            .select("*")
+            .eq("id", user.user.id)
+            .maybe_single()
+            .execute()
+        )
+
+        if not result.data:
+            raise HTTPException(status_code=404, detail="Profile not found")
+
+        return result.data
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@app.get("/api/preferences/me")
+def get_my_preferences(
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        result = (
+            user_client
+            .table("study_preferences")
+            .select("*")
+            .eq("user_id", user.user.id)
+            .limit(1)
+            .execute()
+        )
+
+        if not result.data:
+            raise HTTPException(status_code=404, detail="Preferences not found")
+
+        return result.data[0]
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+@app.post("/api/profile")
+def create_profile(
+    request: ProfileRequest,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        result = create_account(
+            name=request.name,
+            school=request.school,
+            email=user.user.email,
+            major=request.major,
+            user_id=user.user.id,
+            client=user_client,
+        )
+
+        return {
+            "message": "Profile created",
+            "profile": result.data,
+        }
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+
+@app.post("/api/preferences")
+def create_preference(
+    request: PreferenceRequest,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        result = save_preference(
+            class_name=request.class_name,
+            section=request.section,
+            study_type=request.study_type,
+            availability=request.availability,
+            user_id=user.user.id,
+            client=user_client,
+        )
+
+        return {
+            "message": "Study preference saved",
+            "preference": result.data,
+        }
+    
+    except Exception as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+class GroupCreateRequest(BaseModel):
+    name: str
+    class_name: str
+    section: str | None = None
+    description: str | None = None
 @app.get("/api/groups/recommended")
-def get_recommended_groups():
-    result = []
-    for group in groups:
-        if me["name"] not in group["members"]:
-            result.append(make_group_data(group))
+def get_recommended_groups(
+    class_name: str = "CSE 310",
+    section: str | None = None,
+    authorization : str | None = Header(default=None),
+):
+    token = get_access_token(authorization)
+    user_client = authenticated_client(token)
 
-    result.sort(key=lambda g: g["match"], reverse=True)
-    return result
+    try:
+        query = (
+            user_client
+            .table("study_preferences")
+            .select("*, profiles(name, school, major)")
+            .eq("class_name", class_name)
+        )
+
+        if section:
+            query = query.eq("section", section)
+
+        result = query.execute()
+
+        students = []
+
+        for row in result.data or []:
+            profile = row.get("profiles") or {}
+
+            availability = frozenset(
+                time.strip().casefold()
+                for time in (row.get("availability") or "").split(",")
+                if time.strip()
+            )
+
+            students.append(
+                Student(
+                    name=profile.get("name", "Unknown"),
+                    major=profile.get("major", ""),
+                    course=row["class_name"],
+                    availability=availability,
+                )
+            )
+
+        groups = find_groups(students)
+
+        return [
+            group_to_response(group, group_id)
+            for group_id, group in enumerate(groups, start=1)
+            if len(group) > 1
+        ]
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+@app.post("/api/groups")
+def create_group(
+    request: GroupCreateRequest,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        group_result = (
+            user_client
+            .table("study_groups")
+            .insert({
+                "name": request.name,
+                "class_name": request.class_name,
+                "section": request.section or "",
+                "created_by": user.user.id,
+            })
+            .select()
+            .single()
+            .execute()
+        )
+
+        group = group_result.data
+
+        user_client.table("group_members").insert({
+            "group_id": group["id"],
+            "user_id": user.user.id,
+        }).execute()
+
+        return group
+
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
 
 
-@app.get("/api/student-matches")
-def get_student_matches():
-    sample_students = [
-        Student("Ashley", "CSE", "CSE 310", frozenset({"monday 3 pm"})),
-        Student("Mark", "CSE", "CSE 310", frozenset({"monday 3 pm", "wednesday 1 pm"})),
-        Student("Emily", "CSE", "CSE 310", frozenset({"wednesday 1 pm"})),
-        Student("Honami", "CSE", "CSE 310", frozenset({"wednesday 1 pm"})),
-    ]
+@app.get("/api/groups/my")
+def get_my_groups(
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
 
-    return [
-        group_to_response(group, group_id)
-        for group_id, group in enumerate(find_groups(sample_students), start=1)
-        if len(group) > 1
-    ]
+        memberships = (
+            user_client
+            .table("group_members")
+            .select("group_id")
+            .eq("user_id", user.user.id)
+            .execute()
+        )
+
+        group_ids = [
+            membership["group_id"]
+            for membership in memberships.data or []
+        ]
+
+        if not group_ids:
+            return []
+
+        groups = (
+            user_client
+            .table("study_groups")
+            .select("*")
+            .in_("id", group_ids)
+            .execute()
+        )
+
+        return groups.data or []
+
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@app.get("/api/groups/available")
+def get_available_groups(
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        memberships = (
+            user_client
+            .table("group_members")
+            .select("group_id")
+            .eq("user_id", user.user.id)
+            .execute()
+        )
+
+        joined_ids = [row["group_id"] for row in memberships.data or []]
+
+        groups = (
+            user_client
+            .table("study_groups")
+            .select("*")
+            .execute()
+        )
+
+        return [
+            group for group in (groups.data or [])
+            if group["id"] not in joined_ids
+        ]
+
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
 
 
 @app.post("/api/groups/{group_id}/join")
-def join_group(group_id: int):
-    group = find_group(group_id)
-    if group is None:
-        return {"ok": False, "message": "Group not found"}
-
-    if me["name"] in group["members"]:
-        return {"ok": False, "message": "You are already in this group"}
-
-    if len(group["members"]) >= group["max_members"]:
-        return {"ok": False, "message": "This group is full"}
-
-    group["members"].append(me["name"])
-    add_notification("You joined " + group["name"] + ".", "fa-solid fa-user-plus")
-    return {"ok": True, "message": "You joined " + group["name"]}
-
-
-@app.post("/api/groups/{group_id}/leave")
-def leave_group(group_id: int):
-    group = find_group(group_id)
-    if group is None:
-        return {"ok": False, "message": "Group not found"}
-
-    if me["name"] not in group["members"]:
-        return {"ok": False, "message": "You are not in this group"}
-
-    group["members"].remove(me["name"])
-    add_notification("You left " + group["name"] + ".", "fa-solid fa-user-minus")
-    return {"ok": True, "message": "You left " + group["name"]}
-
-
-@app.post("/api/groups")
-def create_group(data: dict):
-    name = str(data.get("name", "")).strip()
-    course = str(data.get("course", "")).strip().upper()
-    time = str(data.get("time", "")).strip()
-
-    if name == "" or course == "" or time == "":
-        return {"ok": False, "message": "Please fill in the group name, course, and time"}
-
-    max_members = 5
+def join_group(
+    group_id: int,
+    authorization: str | None = Header(default=None),
+):
     try:
-        max_members = int(data.get("max_members", 5))
-    except ValueError:
-        max_members = 5
-    if max_members < 2:
-        max_members = 2
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
 
-    new_id = 1
-    for group in groups:
-        if group["id"] >= new_id:
-            new_id = group["id"] + 1
+        result = (
+            user_client
+            .table("group_members")
+            .insert({
+                "group_id": group_id,
+                "user_id": user.user.id,
+            })
+            .execute()
+        )
 
-    themes = ["purple", "orange", "green"]
+        return {
+            "message": "Joined group",
+            "membership": result.data,
+        }
 
-    new_group = {
-        "id": new_id,
-        "name": name,
-        "course": course,
-        "subject": str(data.get("subject", "")).strip(),
-        "major": me["major"],
-        "description": str(data.get("description", "")).strip(),
-        "times": [time],
-        "location": str(data.get("location", "")).strip() or "TBD",
-        "members": [me["name"]],
-        "max_members": max_members,
-        "theme": themes[new_id % 3],
-    }
-    groups.append(new_group)
-
-    if course not in me["courses"]:
-        me["courses"].append(course)
-
-    add_notification("You created " + name + ".", "fa-solid fa-plus")
-    return {"ok": True, "message": "Created " + name, "group": make_group_data(new_group)}
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
 
 
-@app.get("/api/my-groups")
-def get_my_groups():
-    my_groups = []
-    for group in groups:
-        if me["name"] in group["members"]:
-            data = make_group_data(group)
-            next_sessions = get_sessions(date.today(), 7)
-            data["next_session"] = ""
-            for session in next_sessions:
-                if session["group_id"] == group["id"]:
-                    data["next_session"] = session["day_name"].capitalize() + " " + session["time"] + " · " + group["location"]
-                    break
-            my_groups.append(data)
+@app.delete("/api/groups/{group_id}/leave")
+def leave_group(
+    group_id: int,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
 
-    today = date.today()
-    monday = today - timedelta(days=today.weekday())
-    sessions_this_week = get_sessions(monday, 7)
-    upcoming = get_sessions(today, 7)
+        result = (
+            user_client
+            .table("group_members")
+            .delete()
+            .eq("group_id", group_id)
+            .eq("user_id", user.user.id)
+            .execute()
+        )
 
-    return {
-        "groups": my_groups,
-        "groups_joined": len(my_groups),
-        "sessions_this_week": len(sessions_this_week),
-        "unread_messages": 3,
-        "upcoming": upcoming[:5],
-    }
+        return {
+            "message": "Left group",
+            "membership": result.data,
+        }
+
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+day_names = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+short_day_names = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def split_availability(text):
+    times = []
+    for time in (text or "").split(","):
+        time = time.strip().casefold()
+        if time != "" and time not in times:
+            times.append(time)
+    return times
+
+
+def get_member_ids(user_client, group_id):
+    result = (
+        user_client
+        .table("group_members")
+        .select("user_id")
+        .eq("group_id", group_id)
+        .execute()
+    )
+    return [row["user_id"] for row in result.data or []]
+
+
+def get_profiles(user_client, user_ids):
+    if not user_ids:
+        return {}
+
+    result = (
+        user_client
+        .table("profiles")
+        .select("id, name, school, major")
+        .in_("id", user_ids)
+        .execute()
+    )
+
+    profiles = {}
+    for row in result.data or []:
+        profiles[row["id"]] = row
+    return profiles
+
+
+def get_all_availability(user_client, user_id):
+    result = (
+        user_client
+        .table("study_preferences")
+        .select("class_name, availability")
+        .eq("user_id", user_id)
+        .execute()
+    )
+
+    times = []
+    for row in result.data or []:
+        for time in split_availability(row.get("availability")):
+            if time not in times:
+                times.append(time)
+    return times
+
+
+def get_group_times(user_client, group):
+    member_ids = get_member_ids(user_client, group["id"])
+    if not member_ids:
+        return []
+
+    result = (
+        user_client
+        .table("study_preferences")
+        .select("user_id, availability")
+        .eq("class_name", group["class_name"])
+        .in_("user_id", member_ids)
+        .execute()
+    )
+
+    shared = None
+    for row in result.data or []:
+        times = split_availability(row.get("availability"))
+        if shared is None:
+            shared = times
+        else:
+            shared = [time for time in shared if time in times]
+
+    return shared or []
+
+
+def get_member_details(user_client, member_ids, my_id):
+    profiles = get_profiles(user_client, member_ids)
+    my_times = get_all_availability(user_client, my_id)
+
+    details = []
+    for member_id in member_ids:
+        profile = profiles.get(member_id, {})
+        shares_time = False
+        if member_id != my_id:
+            their_times = get_all_availability(user_client, member_id)
+            for time in their_times:
+                if time in my_times:
+                    shares_time = True
+
+        details.append({
+            "user_id": member_id,
+            "name": profile.get("name", "Unknown"),
+            "major": profile.get("major", ""),
+            "school": profile.get("school", ""),
+            "shares_time": shares_time,
+            "is_me": member_id == my_id,
+        })
+
+    return details
+
+
+@app.get("/api/groups/{group_id}/members")
+def get_group_members(
+    group_id: int,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        member_ids = get_member_ids(user_client, group_id)
+        return get_member_details(user_client, member_ids, user.user.id)
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@app.get("/api/students/{user_id}")
+def get_student_profile(
+    user_id: str,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        profiles = get_profiles(user_client, [user_id])
+        if user_id not in profiles:
+            raise HTTPException(status_code=404, detail="Profile not found")
+        profile = profiles[user_id]
+
+        preferences = (
+            user_client
+            .table("study_preferences")
+            .select("class_name, section, study_type, availability")
+            .eq("user_id", user_id)
+            .execute()
+        )
+
+        classes = []
+        times = []
+        for row in preferences.data or []:
+            if row["class_name"] not in classes:
+                classes.append(row["class_name"])
+            for time in split_availability(row.get("availability")):
+                if time not in times:
+                    times.append(time)
+
+        my_times = get_all_availability(user_client, user.user.id)
+        shared_times = [time for time in times if time in my_times]
+
+        memberships = (
+            user_client
+            .table("group_members")
+            .select("group_id")
+            .eq("user_id", user_id)
+            .execute()
+        )
+        group_ids = [row["group_id"] for row in memberships.data or []]
+
+        group_names = []
+        if group_ids:
+            groups = (
+                user_client
+                .table("study_groups")
+                .select("name")
+                .in_("id", group_ids)
+                .execute()
+            )
+            group_names = [group["name"] for group in groups.data or []]
+
+        return {
+            "user_id": user_id,
+            "name": profile.get("name", "Unknown"),
+            "school": profile.get("school", ""),
+            "major": profile.get("major", ""),
+            "classes": classes,
+            "times": times,
+            "shared_times": shared_times,
+            "groups": group_names,
+            "is_me": user_id == user.user.id,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
 
 
 @app.get("/api/schedule")
-def get_schedule(week: int = 0):
-    today = date.today()
-    monday = today - timedelta(days=today.weekday()) + timedelta(weeks=week)
-    sunday = monday + timedelta(days=6)
+def get_schedule(
+    week: int = 0,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
 
-    if monday.month == sunday.month:
-        week_label = month_names[monday.month - 1] + " " + str(monday.day) + " – " + str(sunday.day) + ", " + str(sunday.year)
-    else:
-        week_label = month_names[monday.month - 1] + " " + str(monday.day) + " – " + month_names[sunday.month - 1] + " " + str(sunday.day) + ", " + str(sunday.year)
+        memberships = (
+            user_client
+            .table("group_members")
+            .select("group_id")
+            .eq("user_id", user.user.id)
+            .execute()
+        )
+        group_ids = [row["group_id"] for row in memberships.data or []]
 
-    days = []
-    for i in range(7):
-        day = monday + timedelta(days=i)
-        title = day_names[day.weekday()]
-        if day == today:
-            title = "Today"
-        elif day == today + timedelta(days=1):
-            title = "Tomorrow"
+        my_groups = []
+        if group_ids:
+            groups = (
+                user_client
+                .table("study_groups")
+                .select("*")
+                .in_("id", group_ids)
+                .execute()
+            )
+            my_groups = groups.data or []
 
-        days.append({
-            "day_name": day_names[day.weekday()].upper(),
-            "day_number": day.day,
-            "title": title,
-            "date_text": day_names[day.weekday()] + ", " + month_names[day.month - 1] + " " + str(day.day),
-            "is_today": day == today,
-            "sessions": get_sessions(day, 1),
-        })
+        for group in my_groups:
+            group["times"] = get_group_times(user_client, group)
+            member_ids = get_member_ids(user_client, group["id"])
+            group["member_details"] = get_member_details(user_client, member_ids, user.user.id)
 
-    return {"week_label": week_label, "days": days}
+        today = date.today()
+        monday = today - timedelta(days=today.weekday()) + timedelta(weeks=week)
+        sunday = monday + timedelta(days=6)
+
+        if monday.month == sunday.month:
+            week_label = month_names[monday.month - 1] + " " + str(monday.day) + " – " + str(sunday.day) + ", " + str(sunday.year)
+        else:
+            week_label = month_names[monday.month - 1] + " " + str(monday.day) + " – " + month_names[sunday.month - 1] + " " + str(sunday.day) + ", " + str(sunday.year)
+
+        days = []
+        for i in range(7):
+            day = monday + timedelta(days=i)
+            day_name = day_names[day.weekday()]
+
+            title = day_name.capitalize()
+            if day == today:
+                title = "Today"
+            elif day == today + timedelta(days=1):
+                title = "Tomorrow"
+
+            sessions = []
+            for group in my_groups:
+                for time in group["times"]:
+                    if time.startswith(day_name + " "):
+                        sessions.append({
+                            "group_id": group["id"],
+                            "name": group["name"],
+                            "class_name": group["class_name"],
+                            "section": group.get("section") or "",
+                            "time": time.replace(day_name + " ", "").upper(),
+                            "member_details": group["member_details"],
+                            "day_name": short_day_names[day.weekday()],
+                            "day_number": day.day,
+                        })
+
+            days.append({
+                "day_name": short_day_names[day.weekday()],
+                "day_number": day.day,
+                "title": title,
+                "date_text": day_name.capitalize()[:3] + ", " + month_names[day.month - 1] + " " + str(day.day),
+                "is_today": day == today,
+                "is_tomorrow": day == today + timedelta(days=1),
+                "sessions": sessions,
+            })
+
+        return {"week_label": week_label, "days": days}
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))

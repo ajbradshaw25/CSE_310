@@ -1,26 +1,30 @@
 let weekNumber = 0;
 
+function getTheme(groupId) {
+  let themes = ["purple", "orange", "green"];
+  return themes[groupId % 3];
+}
+
 function makeSessionCard(session) {
-  let placeIcon = "fa-solid fa-location-dot";
-  if (session.location == "Online") {
-    placeIcon = "fa-solid fa-video";
+  let sectionText = "";
+  if (session.section != "") {
+    sectionText = '<span class="card-code">Section ' + session.section + "</span>";
   }
 
   return (
-    '<article class="session-card theme-' + session.theme + '">' +
+    '<article class="session-card theme-' + getTheme(session.group_id) + '">' +
       '<div class="session-date">' +
         '<div class="session-day">' + session.day_name + "</div>" +
         '<div class="session-num">' + session.day_number + "</div>" +
       "</div>" +
       '<div class="session-body">' +
         '<div class="card-tags">' +
-          '<span class="card-subject">' + session.subject + "</span>" +
-          '<span class="card-code">' + session.course + "</span>" +
+          '<span class="card-subject">' + session.class_name + "</span>" +
+          sectionText +
         "</div>" +
         '<h3 class="session-title">' + session.name + "</h3>" +
         '<div class="session-info">' +
           '<span><i class="fa-regular fa-clock"></i>' + session.time + "</span>" +
-          '<span><i class="' + placeIcon + '"></i>' + session.location + "</span>" +
         "</div>" +
       "</div>" +
       '<div class="session-actions">' +
@@ -35,9 +39,21 @@ async function loadSchedule() {
   let area = document.getElementById("session-area");
   let data = null;
 
+  let token = getToken();
+  if (token == null) {
+    window.location.href = "login.html";
+    return;
+  }
+
   try {
-    let response = await fetch(API + "/api/schedule?week=" + weekNumber);
+    let response = await fetch(SERVER_URL + "/api/schedule?week=" + weekNumber, {
+      headers: { "Authorization": "Bearer " + token }
+    });
     data = await response.json();
+    if (response.ok == false) {
+      showServerError(area, data.detail || "Could not load your schedule.");
+      return;
+    }
   } catch (error) {
     showServerError(area);
     return;
@@ -55,7 +71,7 @@ async function loadSchedule() {
 
     let dots = "";
     for (let j = 0; j < day.sessions.length; j++) {
-      dots = dots + '<span class="dot theme-' + day.sessions[j].theme + '"></span>';
+      dots = dots + '<span class="dot theme-' + getTheme(day.sessions[j].group_id) + '"></span>';
     }
 
     let clickClass = "";
@@ -94,7 +110,7 @@ async function loadSchedule() {
   }
 
   if (sessionHtml == "") {
-    sessionHtml = '<p class="empty-text">No study sessions this week. Join a group on the Find a Group page!</p>';
+    sessionHtml = '<p class="empty-text">No study sessions this week. Join a group on the Browse Groups page, and add your free times on the preferences page.</p>';
   }
 
   area.innerHTML = sessionHtml;

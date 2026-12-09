@@ -262,6 +262,25 @@ h2, h3, p {
   background: var(--purple-dark);
 }
 
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.btn-secondary:hover {
+  border-color: var(--placeholder);
+}
+
 .btn-block {
   width: 100%;
   padding: 14px 0;

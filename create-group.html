@@ -1,118 +1,35 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="style.css">
-    <title>Create a Group | Study Group Matcher</title>
-  </head>
-  <body>
-    <div class="layout">
-      <aside class="sidebar">
-        <div class="brand">
-          <div class="brand-logo"><i class="fa-solid fa-book-open"></i></div>
-          <div>
-            <div class="brand-name">Study Group Matcher</div>
-            <div class="brand-sub">CAMPUS COMMUNITY</div>
-          </div>
-        </div>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="style.css">
+  <title>Create Group | Study Group Matcher</title>
+</head>
+<body>
+  <main style="max-width: 500px; margin: 60px auto; padding: 32px; background: white; border-radius: 16px;">
+    <a href="index.html">Back to Home</a>
+    <h1>Create a Study Group</h1>
 
-        <nav class="nav">
-          <a class="nav-item" href="index.html"><i class="fa-solid fa-house"></i>Home</a>
-          <a class="nav-item" href="index.html#find"><i class="fa-solid fa-magnifying-glass"></i>Find a Group</a>
-          <a class="nav-item" href="messages.html"><i class="fa-regular fa-message"></i>Messages<span class="nav-badge" id="unread-badge">3</span></a>
-          <a class="nav-item" href="schedule.html"><i class="fa-regular fa-calendar"></i>Schedule</a>
-          <a class="nav-item" href="my-groups.html"><i class="fa-solid fa-user-group"></i>My Groups</a>
-        </nav>
+    <form id="create-group-form">
+      <label for="group-name">Group name</label>
+      <input id="group-name" type="text" placeholder="CSE 310 Study Group" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
 
-        <div class="profile-card" id="profile-card"></div>
-      </aside>
+      <label for="class-name">Class</label>
+      <input id="class-name" type="text" placeholder="CSE 310" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
 
-      <main class="main">
-        <header class="topbar">
-          <div>
-            <div class="topbar-school">BYU-Idaho</div>
-            <h1 class="topbar-title">Create a Group</h1>
-          </div>
-          <div class="topbar-actions">
-            <button class="bell-button"><i class="fa-regular fa-bell"></i><span class="bell-dot"></span></button>
-          </div>
-        </header>
+      <label for="section">Section</label>
+      <input id="section" type="text" placeholder="01"
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
 
-        <div class="content">
-          <form class="form-card" id="create-form">
-            <div class="form-row">
-              <label for="name">Group name</label>
-              <input type="text" id="name" placeholder="CSE 310 Study Group">
-            </div>
+      <button class="btn-primary" type="submit">Create Group</button>
+    </form>
 
-            <div class="form-two">
-              <div class="form-row">
-                <label for="course">Course code</label>
-                <input type="text" id="course" placeholder="CSE 310">
-              </div>
-              <div class="form-row">
-                <label for="subject">Subject</label>
-                <input type="text" id="subject" placeholder="Applied Programming">
-              </div>
-            </div>
+    <p id="create-group-status"></p>
+  </main>
 
-            <div class="form-row">
-              <label for="description">Description</label>
-              <textarea id="description" rows="3" placeholder="What will the group do?"></textarea>
-            </div>
-
-            <div class="form-two">
-              <div class="form-row">
-                <label for="day">Day</label>
-                <select id="day">
-                  <option>Mon</option>
-                  <option>Tue</option>
-                  <option>Wed</option>
-                  <option>Thu</option>
-                  <option>Fri</option>
-                  <option>Sat</option>
-                </select>
-              </div>
-              <div class="form-row">
-                <label for="hour">Time</label>
-                <select id="hour">
-                  <option>8 AM</option>
-                  <option>9 AM</option>
-                  <option>10 AM</option>
-                  <option>11 AM</option>
-                  <option>12 PM</option>
-                  <option>1 PM</option>
-                  <option>2 PM</option>
-                  <option selected>3 PM</option>
-                  <option>4 PM</option>
-                  <option>5 PM</option>
-                  <option>6 PM</option>
-                  <option>7 PM</option>
-                  <option>8 PM</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="form-two">
-              <div class="form-row">
-                <label for="location">Location</label>
-                <input type="text" id="location" placeholder="Library 2F or Online">
-              </div>
-              <div class="form-row">
-                <label for="max-members">Max members</label>
-                <input type="number" id="max-members" value="5" min="2" max="20">
-              </div>
-            </div>
-
-            <button type="submit" class="btn-primary btn-block">Create Group</button>
-            <p class="form-message" id="form-message"></p>
-          </form>
-        </div>
-      </main>
-    </div>
-    <script src="js/profile.js"></script>
-    <script src="js/create-group.js"></script>
-  </body>
+  <script src="create-group.js"></script>
+</body>
 </html>

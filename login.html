@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="style.css">
+  <title>Login | Study Group Matcher</title>
+</head>
+<body>
+  <main style="max-width: 420px; margin: 80px auto; padding: 32px; background: white; border-radius: 16px;">
+    <h1>Study Group Matcher</h1>
+    <h2>Log in</h2>
+
+    <form id="login-form">
+      <label for="email">Email</label>
+      <input
+        id="email"
+        type="email"
+        required
+        style="display: block; width: 100%; margin: 8px 0 20px; padding: 12px;"
+      >
+
+      <label for="password">Password</label>
+      <input
+        id="password"
+        type="password"
+        required
+        style="display: block; width: 100%; margin: 8px 0 20px; padding: 12px;"
+      >
+
+      <button type="submit" class="btn-primary">
+        Log in
+      </button>
+    </form>
+
+    <p id="login-status"></p>
+    <p>New here? <a href="signup.html">Create an account</a></p>
+  </main>
+
+  <script src="login.js"></script>
+</body>
+</html>
