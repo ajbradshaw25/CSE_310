@@ -34,7 +34,7 @@ async function loadMyGroups() {
         </div>
         <h3 class="card-title">${group.name}</h3>
         <div class="my-group-foot">
-          <span class="member-count">Joined group</span>
+          <div class="avatars" data-members-for="${group.id}"></div>
           <div>
             <a class="btn-small" href="browse-groups.html">Find groups</a>
             <button class="btn-small leave-button" data-group-id="${group.id}">
@@ -48,9 +48,36 @@ async function loadMyGroups() {
     document.querySelectorAll(".leave-button").forEach(button => {
       button.addEventListener("click", () => leaveGroup(button));
     });
+
+    data.forEach(group => loadMembers(group.id));
   } catch (error) {
     console.error(error);
     groupList.innerHTML = `<p>${error.message}</p>`;
+  }
+}
+
+async function loadMembers(groupId) {
+  const box = document.querySelector(`[data-members-for="${groupId}"]`);
+
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:8000/api/groups/${groupId}/members`,
+      {
+        headers: {
+          "Authorization": `Bearer ${accessToken}`
+        }
+      }
+    );
+
+    const members = await response.json();
+
+    if (!response.ok) {
+      throw new Error(members.detail || "Could not load members");
+    }
+
+    box.innerHTML = makeAvatars(members);
+  } catch (error) {
+    console.error(error);
   }
 }
 

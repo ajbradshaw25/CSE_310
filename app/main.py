@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
@@ -453,5 +455,296 @@ def leave_group(
             "membership": result.data,
         }
 
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+day_names = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+short_day_names = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def split_availability(text):
+    times = []
+    for time in (text or "").split(","):
+        time = time.strip().casefold()
+        if time != "" and time not in times:
+            times.append(time)
+    return times
+
+
+def get_member_ids(user_client, group_id):
+    result = (
+        user_client
+        .table("group_members")
+        .select("user_id")
+        .eq("group_id", group_id)
+        .execute()
+    )
+    return [row["user_id"] for row in result.data or []]
+
+
+def get_profiles(user_client, user_ids):
+    if not user_ids:
+        return {}
+
+    result = (
+        user_client
+        .table("profiles")
+        .select("id, name, school, major")
+        .in_("id", user_ids)
+        .execute()
+    )
+
+    profiles = {}
+    for row in result.data or []:
+        profiles[row["id"]] = row
+    return profiles
+
+
+def get_all_availability(user_client, user_id):
+    result = (
+        user_client
+        .table("study_preferences")
+        .select("class_name, availability")
+        .eq("user_id", user_id)
+        .execute()
+    )
+
+    times = []
+    for row in result.data or []:
+        for time in split_availability(row.get("availability")):
+            if time not in times:
+                times.append(time)
+    return times
+
+
+def get_group_times(user_client, group):
+    member_ids = get_member_ids(user_client, group["id"])
+    if not member_ids:
+        return []
+
+    result = (
+        user_client
+        .table("study_preferences")
+        .select("user_id, availability")
+        .eq("class_name", group["class_name"])
+        .in_("user_id", member_ids)
+        .execute()
+    )
+
+    shared = None
+    for row in result.data or []:
+        times = split_availability(row.get("availability"))
+        if shared is None:
+            shared = times
+        else:
+            shared = [time for time in shared if time in times]
+
+    return shared or []
+
+
+def get_member_details(user_client, member_ids, my_id):
+    profiles = get_profiles(user_client, member_ids)
+    my_times = get_all_availability(user_client, my_id)
+
+    details = []
+    for member_id in member_ids:
+        profile = profiles.get(member_id, {})
+        shares_time = False
+        if member_id != my_id:
+            their_times = get_all_availability(user_client, member_id)
+            for time in their_times:
+                if time in my_times:
+                    shares_time = True
+
+        details.append({
+            "user_id": member_id,
+            "name": profile.get("name", "Unknown"),
+            "major": profile.get("major", ""),
+            "school": profile.get("school", ""),
+            "shares_time": shares_time,
+            "is_me": member_id == my_id,
+        })
+
+    return details
+
+
+@app.get("/api/groups/{group_id}/members")
+def get_group_members(
+    group_id: int,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        member_ids = get_member_ids(user_client, group_id)
+        return get_member_details(user_client, member_ids, user.user.id)
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@app.get("/api/students/{user_id}")
+def get_student_profile(
+    user_id: str,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        profiles = get_profiles(user_client, [user_id])
+        if user_id not in profiles:
+            raise HTTPException(status_code=404, detail="Profile not found")
+        profile = profiles[user_id]
+
+        preferences = (
+            user_client
+            .table("study_preferences")
+            .select("class_name, section, study_type, availability")
+            .eq("user_id", user_id)
+            .execute()
+        )
+
+        classes = []
+        times = []
+        for row in preferences.data or []:
+            if row["class_name"] not in classes:
+                classes.append(row["class_name"])
+            for time in split_availability(row.get("availability")):
+                if time not in times:
+                    times.append(time)
+
+        my_times = get_all_availability(user_client, user.user.id)
+        shared_times = [time for time in times if time in my_times]
+
+        memberships = (
+            user_client
+            .table("group_members")
+            .select("group_id")
+            .eq("user_id", user_id)
+            .execute()
+        )
+        group_ids = [row["group_id"] for row in memberships.data or []]
+
+        group_names = []
+        if group_ids:
+            groups = (
+                user_client
+                .table("study_groups")
+                .select("name")
+                .in_("id", group_ids)
+                .execute()
+            )
+            group_names = [group["name"] for group in groups.data or []]
+
+        return {
+            "user_id": user_id,
+            "name": profile.get("name", "Unknown"),
+            "school": profile.get("school", ""),
+            "major": profile.get("major", ""),
+            "classes": classes,
+            "times": times,
+            "shared_times": shared_times,
+            "groups": group_names,
+            "is_me": user_id == user.user.id,
+        }
+
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+
+@app.get("/api/schedule")
+def get_schedule(
+    week: int = 0,
+    authorization: str | None = Header(default=None),
+):
+    try:
+        token = get_access_token(authorization)
+        user_client = authenticated_client(token)
+        user = user_client.auth.get_user(token)
+
+        memberships = (
+            user_client
+            .table("group_members")
+            .select("group_id")
+            .eq("user_id", user.user.id)
+            .execute()
+        )
+        group_ids = [row["group_id"] for row in memberships.data or []]
+
+        my_groups = []
+        if group_ids:
+            groups = (
+                user_client
+                .table("study_groups")
+                .select("*")
+                .in_("id", group_ids)
+                .execute()
+            )
+            my_groups = groups.data or []
+
+        for group in my_groups:
+            group["times"] = get_group_times(user_client, group)
+            member_ids = get_member_ids(user_client, group["id"])
+            group["member_details"] = get_member_details(user_client, member_ids, user.user.id)
+
+        today = date.today()
+        monday = today - timedelta(days=today.weekday()) + timedelta(weeks=week)
+        sunday = monday + timedelta(days=6)
+
+        if monday.month == sunday.month:
+            week_label = month_names[monday.month - 1] + " " + str(monday.day) + " – " + str(sunday.day) + ", " + str(sunday.year)
+        else:
+            week_label = month_names[monday.month - 1] + " " + str(monday.day) + " – " + month_names[sunday.month - 1] + " " + str(sunday.day) + ", " + str(sunday.year)
+
+        days = []
+        for i in range(7):
+            day = monday + timedelta(days=i)
+            day_name = day_names[day.weekday()]
+
+            title = day_name.capitalize()
+            if day == today:
+                title = "Today"
+            elif day == today + timedelta(days=1):
+                title = "Tomorrow"
+
+            sessions = []
+            for group in my_groups:
+                for time in group["times"]:
+                    if time.startswith(day_name + " "):
+                        sessions.append({
+                            "group_id": group["id"],
+                            "name": group["name"],
+                            "class_name": group["class_name"],
+                            "section": group.get("section") or "",
+                            "time": time.replace(day_name + " ", "").upper(),
+                            "member_details": group["member_details"],
+                            "day_name": short_day_names[day.weekday()],
+                            "day_number": day.day,
+                        })
+
+            days.append({
+                "day_name": short_day_names[day.weekday()],
+                "day_number": day.day,
+                "title": title,
+                "date_text": day_name.capitalize()[:3] + ", " + month_names[day.month - 1] + " " + str(day.day),
+                "is_today": day == today,
+                "is_tomorrow": day == today + timedelta(days=1),
+                "sessions": sessions,
+            })
+
+        return {"week_label": week_label, "days": days}
+
+    except HTTPException:
+        raise
     except Exception as error:
         raise HTTPException(status_code=400, detail=str(error))

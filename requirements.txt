@@ -1,1 +1,3 @@
 fastapi[standard]
+supabase
+python-dotenv
