@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="style.css">
+  <title>Study Preferences | Study Group Matcher</title>
+</head>
+<body>
+  <main style="max-width: 500px; margin: 60px auto; padding: 32px; background: white; border-radius: 16px;">
+    <a href="index.html">Back to Home</a>
+    <h1>Study Preferences</h1>
+
+    <form id="preferences-form">
+      <label for="class-name">Class</label>
+      <input id="class-name" type="text" placeholder="CSE 310" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <label for="section">Section</label>
+      <input id="section" type="text" placeholder="01"
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <label for="study-type">Study type</label>
+      <select id="study-type"
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+        <option>In person</option>
+        <option>Online</option>
+        <option>Either</option>
+      </select>
+
+      <label for="availability">Availability</label>
+      <input id="availability" type="text"
+        placeholder="Monday 3 PM, Wednesday 1 PM" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <button class="btn-primary" type="submit">
+        Save Preferences
+      </button>
+    </form>
+
+    <p id="preferences-status"></p>
+  </main>
+
+  <script src="preferences.js"></script>
+</body>
+</html>

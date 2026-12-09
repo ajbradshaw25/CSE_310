@@ -269,6 +269,27 @@ h2, h3, p {
   transform: translateY(-2px);
 }
 
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 4px 0 var(--line);
+}
+
+.btn-secondary:hover {
+  transform: translateY(-2px);
+  border-color: var(--placeholder);
+}
+
 .btn-block {
   width: 100%;
   padding: 14px 0;

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="style.css">
+  <title>Create Group | Study Group Matcher</title>
+</head>
+<body>
+  <main style="max-width: 500px; margin: 60px auto; padding: 32px; background: white; border-radius: 16px;">
+    <a href="index.html">Back to Home</a>
+    <h1>Create a Study Group</h1>
+
+    <form id="create-group-form">
+      <label for="group-name">Group name</label>
+      <input id="group-name" type="text" placeholder="CSE 310 Study Group" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <label for="class-name">Class</label>
+      <input id="class-name" type="text" placeholder="CSE 310" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <label for="section">Section</label>
+      <input id="section" type="text" placeholder="01"
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <button class="btn-primary" type="submit">Create Group</button>
+    </form>
+
+    <p id="create-group-status"></p>
+  </main>
+
+  <script src="create-group.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="style.css">
+  <title>Create Profile | Study Group Matcher</title>
+</head>
+<body>
+  <main style="max-width: 500px; margin: 60px auto; padding: 32px; background: white; border-radius: 16px;">
+    <a href="index.html">Back to Home</a>
+    <h1>Create your profile</h1>
+
+    <form id="profile-form">
+      <label for="name">Name</label>
+      <input id="name" type="text" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <label for="school">School</label>
+      <input id="school" type="text" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <label for="major">Major</label>
+      <input id="major" type="text" required
+        style="display:block; width:100%; margin:8px 0 20px; padding:12px;">
+
+      <button class="btn-primary" type="submit">
+        Save Profile
+      </button>
+    </form>
+
+    <p id="profile-status"></p>
+  </main>
+
+  <script src="profile.js"></script>
+</body>
+</html>
