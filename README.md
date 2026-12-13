@@ -56,6 +56,28 @@ As a team, we all agreed and decided on having a group chat over text message fo
 
 ## Reflections
 
+What the team Learned?:
+
+- Learning new technology
+- Connecting web pages, a Python server, and a database
+- Teamwork with Git: branches, pull requests, fixing conflicts
+- Planning and sharing work in two-week sprints
+
+What can be Improved?:
+
+- Login flow for new users
+- Log out button
+- More tests
+- Use GitHub Projects better: smaller tasks, clearer progress
+
+Future Plans for this Project?:
+
+- Messaging between members
+- Join requests and notifications
+- Group details (place, time, size limit)
+- Recommendations for all classes
+
+
 ## Steps to run this code
 
 1. To start the backend in the terminal run cd C:\dev\CSE_310
